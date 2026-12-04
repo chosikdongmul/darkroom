@@ -11,7 +11,8 @@ using Ical.Net.DataTypes;
 
 namespace Darkroom.Providers;
 
-public sealed record CalendarAccount(string Server, string Username, string Password);
+/// <param name="Problem">연결은 돼 있는데 지금 쓸 수 없을 때(예: 저장한 비밀번호를 풀지 못함)의 사유. 받아 둔 일정은 그대로 보여 준다.</param>
+public sealed record CalendarAccount(string Server, string Username, string Password, string? Problem = null);
 public sealed record CalendarInfo(string Id, string Name, string? Color);
 public sealed record CalendarItem(string Title, DateTime Start, DateTime End, bool AllDay, string CalendarId, string Calendar, string? Color);
 
@@ -312,7 +313,9 @@ public sealed class CalendarProvider : IDataProvider
         _dirty = false;
         _lastAttempt = DateTimeOffset.Now;
 
-        var result = await SyncAsync(account, _hidden(), ct);
+        var result = account.Problem != null
+            ? new CalendarSyncResult([], [], account.Problem, Stamp())
+            : await SyncAsync(account, _hidden(), ct);
         _lastOk = result.Error == null;
         if (result.Error == null)
         {

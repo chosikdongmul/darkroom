@@ -24,14 +24,24 @@ internal sealed partial class AppController
         return _calendar;
     }
 
-    /// <summary>Provider 스레드에서도 부른다. 비밀번호는 쓸 때만 풀어서 넘긴다.</summary>
+    /// <summary>
+    /// Provider 스레드에서도 부른다. 비밀번호는 쓸 때만 풀어서 넘긴다.
+    /// 비밀번호를 풀지 못해도 '연결 안 됨'으로 치지 않는다: 받아 둔 일정은 남기고 다시 연결하라고 알린다.
+    /// </summary>
     CalendarAccount? CalendarAccountOrNull()
     {
         var c = State.Calendar;
         if (!c.Connected) return null;
         var password = Secrets.Unprotect(c.Secret);
-        return password == null ? null : new CalendarAccount(c.Server, c.Username!, password);
+        if (password != null) { _calSecretWarned = null; return new CalendarAccount(c.Server, c.Username!, password); }
+        if (_calSecretWarned != c.Secret)
+        {
+            _calSecretWarned = c.Secret;
+            Log.Warn("캘린더: 저장한 비밀번호를 풀지 못함(Windows 계정 암호화 키가 바뀌었을 수 있음)");
+        }
+        return new CalendarAccount(c.Server, c.Username!, "", "저장한 비밀번호를 풀지 못했어요. 애플리케이션 비밀번호로 다시 연결해 주세요.");
     }
+    string? _calSecretWarned;
 
     void OnCalendarSynced(CalendarSyncResult r)
     {

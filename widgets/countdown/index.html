@@ -26,7 +26,7 @@
   .rest { display: flex; flex-direction: column; gap: 4px; border-top: 1px solid var(--dr-faint, rgba(235, 235, 245, .14)); padding-top: 9px; }
   .row { display: flex; gap: 10px; font-size: 12px; }
   .row b { font-family: var(--dr-font-ui, sans-serif); font-weight: 600; font-variant-numeric: tabular-nums lining-nums; min-width: 52px; }
-  .row span:last-child { margin-left: auto; }
+  .row span:last-child { margin-left: auto; white-space: nowrap; }
   .row .n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .row .n i, .name i { display: inline-block; width: 7px; height: 7px; border-radius: 2px; margin-right: 6px; vertical-align: 1px; background: var(--dr-muted, rgba(235, 235, 245, .56)); }
   .empty { font-size: 13px; line-height: 1.5; }
@@ -71,17 +71,17 @@
     return out.sort((a, b) => a.date - b.date);
   }
 
-  // 캘린더 일정 → 같은 모양. 하루 종일 일정만 / 모든 일정. 오늘 이후 시작하는 것만.
+  // 캘린더 일정 → 같은 모양. 모든 일정 / 하루 종일 일정만. 오늘 이후 시작하는 것만. 시간이 있는 일정은 시각도 함께.
   function calendarEvents(today, mode) {
     if (!cal || !cal.connected || mode === "off" || !Array.isArray(cal.events)) return [];
     const out = [];
     for (const e of cal.events) {
       if (mode === "allday" && !e.allDay) continue;
-      const m = String(e.start || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+      const m = String(e.start || "").match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}:\d{2}))?/);
       if (!m) continue;
       const date = new Date(+m[1], +m[2] - 1, +m[3]);
       if (date < today) continue;
-      out.push({ name: e.title || "(제목 없음)", date, pinned: false, color: e.color || "", fromCal: true });
+      out.push({ name: e.title || "(제목 없음)", date, time: e.allDay ? "" : m[4] || "", pinned: false, color: e.color || "", fromCal: true });
     }
     return out;
   }
@@ -103,7 +103,7 @@
       .sort((a, b) => a.date - b.date);
     // 남은 날(+) / 지난 날(−). "당일을 1일째로": 지난 날은 D+1부터, 다가올 날은 하루 더.
     const days = (e) => { const d = Math.round((e.date - today) / DAY); return s.countToday ? (d > 0 ? d + 1 : d < 0 ? d - 1 : d) : d; };
-    const fmt = (d) => `${d.getMonth() + 1}월 ${d.getDate()}일 (${DOW[d.getDay()]})`;
+    const fmt = (d, time) => `${d.getMonth() + 1}월 ${d.getDate()}일 (${DOW[d.getDay()]})${time ? " " + time : ""}`;
     $("empty").hidden = events.length > 0;
     $("connectBox").hidden = !!(cal && cal.connected) || s.calendar === "off";
     $("main").hidden = $("rest").hidden = $("label").hidden = events.length === 0;
@@ -116,7 +116,7 @@
     $("d").className = "d" + (n === 0 ? " today" : "");
     $("d").innerHTML = n === 0 ? "D-DAY" : `<small>${n > 0 ? "D−" : "D+"}</small>${Math.abs(n)}`;
     $("name").replaceChildren(...(first.fromCal ? [dot(first.color)] : []), first.name);
-    $("date").textContent = first.date.getFullYear() !== today.getFullYear() ? `${first.date.getFullYear()}년 ${fmt(first.date)}` : fmt(first.date);
+    $("date").textContent = (first.date.getFullYear() !== today.getFullYear() ? `${first.date.getFullYear()}년 ` : "") + fmt(first.date, first.time);
     $("label").textContent = n === 0 ? "오늘" : first.pinned ? "★ 내가 고른 날" : n < 0 ? "지난 날" : "다가오는 날";
     $("rest").replaceChildren(...others.slice(0, 2).map((e) => {
       const row = document.createElement("div");
@@ -124,7 +124,7 @@
       row.innerHTML = `<b></b><span class="n"></span><span class="muted"></span>`;
       row.children[0].textContent = label(days(e));
       row.children[1].replaceChildren(...(e.fromCal ? [dot(e.color)] : []), e.name);
-      row.children[2].textContent = fmt(e.date);
+      row.children[2].textContent = fmt(e.date, e.time);
       return row;
     }));
     $("rest").hidden = others.length === 0;

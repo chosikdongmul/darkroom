@@ -438,6 +438,30 @@ public class CalendarTests
     }
 
     [Fact]
+    public async Task Unreadable_password_keeps_cached_events_and_asks_to_reconnect()
+    {
+        var day = DateTime.Today.AddDays(10);
+        var fake = new FakeCalDav { QueryEmpty = true, Ics = Ics("UID:b" + Nl + "SUMMARY:결혼식" + Nl + $"DTSTART;VALUE=DATE:{D(day)}" + Nl) };
+        var cache = Path.GetTempFileName();
+        var account = new CalendarAccount("caldav.example.com", "tester", "pw");
+        var provider = new CalendarProvider(() => account, () => Array.Empty<string>(), cache, new HttpClient(fake));
+        var bus = new DataBus();
+        await provider.UpdateAsync(bus, CancellationToken.None);          // 정상으로 한 번 받아 둔다
+
+        account = account with { Password = "", Problem = "다시 연결해 주세요" };   // 비밀번호를 못 풂
+        var again = new CalendarProvider(() => account, () => Array.Empty<string>(), cache, new HttpClient(fake));
+        int before = fake.Requests.Count;
+        await again.UpdateAsync(bus, CancellationToken.None);
+
+        Assert.Equal(before, fake.Requests.Count);                         // 빈 비밀번호로 서버에 묻지 않는다
+        Assert.True(File.Exists(cache));                                   // 받아 둔 일정을 지우지 않는다
+        Assert.True(bus.TryGet("calendar.events", out var v));
+        Assert.True(v.GetProperty("connected").GetBoolean());
+        Assert.Equal("다시 연결해 주세요", v.GetProperty("error").GetString());
+        Assert.Equal("결혼식", v.GetProperty("events")[0].GetProperty("title").GetString());
+    }
+
+    [Fact]
     public void Server_must_be_https()
     {
         Assert.Equal("https://caldav.calendar.naver.com/", CalDavClient.NormalizeServer("caldav.calendar.naver.com").AbsoluteUri);
